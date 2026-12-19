@@ -1,0 +1,5 @@
+[
+  {"email": "student1@example.com", "lines": ["12", "13", "17"], "lang": "en"},
+  {"email": "student2@example.com", "lines": ["6", "24", "N"], "lang": "ko", "evening": true},
+  {"email": "you@example.com", "lines": ["*"], "lang": "en"}
+]

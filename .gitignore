@@ -1,0 +1,4 @@
+subscribers.json
+outbox/
+__pycache__/
+.env
