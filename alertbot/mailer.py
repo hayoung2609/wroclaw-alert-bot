@@ -19,8 +19,8 @@ T = {
         "original": "Original notice (Polish)", "tr_link": "Open the whole notice translated",
         "no_tr": "Machine translation is not set up, so the text below is the Polish original.",
         "footer": ("Route numbers and dates were picked out of the original notice automatically, "
-                   "and the text was machine-translated (DeepL). Street and stop names may be translated "
-                   "too: signs at the stop use the Polish names. Always check the original notice. "
+                   "and the text was machine-translated (DeepL). Street and stop names are left in Polish, "
+                   "exactly as on the signs at the stops. Always check the original notice. "
                    "To change your routes or unsubscribe, reply to this email."),
         "footer_pl": ("Route numbers and dates were picked out of the original notice automatically. "
                       "Always check the original notice. To change your routes or unsubscribe, reply to this email."),
@@ -35,7 +35,7 @@ T = {
         "original": "원문 공지(폴란드어)", "tr_link": "공지 전체를 번역해서 보기",
         "no_tr": "기계 번역이 설정되지 않아 아래 내용은 폴란드어 원문입니다.",
         "footer": ("노선 번호와 날짜는 원문에서 자동으로 뽑았고, 본문은 기계 번역(DeepL)입니다. "
-                   "거리·정류장 이름도 번역될 수 있으니 정류장 표지판의 폴란드어 이름과 비교하세요. "
+                   "거리·정류장 이름은 정류장 표지판과 같게 폴란드어 그대로 두었습니다. "
                    "중요한 이동 전에는 원문을 꼭 확인하세요. 노선 변경이나 구독 해지는 이 메일에 답장해 주세요."),
         "footer_pl": ("노선 번호와 날짜는 원문에서 자동으로 뽑았습니다. 중요한 이동 전에는 원문을 꼭 확인하세요. "
                       "노선 변경이나 구독 해지는 이 메일에 답장해 주세요."),
