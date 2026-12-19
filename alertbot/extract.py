@@ -117,8 +117,26 @@ def split_paragraphs(body: str) -> list[str]:
     return out
 
 
+UPPER = "A-ZĄĆĘŁŃÓŚŹŻ"
 BULLET_START_RE = re.compile(r"^\s*[-•*–]\s")
 CAPTION_RE = re.compile(r"^\s*(?:Fot\.|(?:Foto|Zdjęcie|Źródło)\b)", re.IGNORECASE)
+PHOTO_SENTENCE_RE = re.compile(r"fotograf|fotoreporter|fotoreporterk|zdjęci|\bfot\.|na zdjęciu", re.IGNORECASE)
+_ABBR = {"ul", "al", "pl", "os", "im", "ok", "godz", "nr", "r", "tzw", "św", "ks", "gen", "dr", "prof", "np", "tj",
+         "wg", "pn", "wt", "śr", "czw", "pt", "sob", "ndz", "ob", "zw", "ww", "tys", "mln", "zł"}
+_SENT_BREAK = re.compile(rf"(?<=[.!?…])\s+(?=[{UPPER}\d„\"(])")
+
+
+def split_sentences(text: str) -> list[str]:
+    """Split Polish text into sentences without breaking after 'ul.', 'godz.', 'r.' and the like."""
+    out, start = [], 0
+    for m in _SENT_BREAK.finditer(text):
+        word = re.search(r"([\w]+)\.$", text[start:m.start()])
+        if word and word.group(1).lower() in _ABBR:
+            continue
+        out.append(text[start:m.start()].strip())
+        start = m.end()
+    out.append(text[start:].strip())
+    return [x for x in out if x]
 
 
 def _cut(text: str, limit: int) -> str:
@@ -132,23 +150,35 @@ def _cut(text: str, limit: int) -> str:
     return head.rsplit(" ", 1)[0] + " …"
 
 
-def lead_paragraph(body: str, title: str = "", limit: int = 600) -> str:
-    """The opening of the notice: full sentences, not a headline, bullet fragment or photo caption.
+def _is_itinerary(p: str) -> bool:
+    return len(re.findall(r"\s[–—-]\s", p)) >= 3
 
-    Pages often start with a bullet list of teasers ("- od kiedy ...,"); those are skipped, because
-    on their own they read as broken half-sentences. They are used only if nothing else exists.
+
+def lead_paragraph(body: str, title: str = "", limit: int = 500) -> str:
+    """The opening of the notice: full sentences, not a headline, list lead-in, photo credit or bullet fragment.
+
+    Skipped: bullet teasers ("- od kiedy ...,"), lines ending in ',' or ':' (they introduce something
+    that follows), photo captions and credits, and route itineraries. Returns "" when nothing
+    suitable exists, and the email then simply has no summary section.
     """
     paras = split_paragraphs(body)
-    prose = [p for p in paras
-             if len(p) >= 60 and not BULLET_START_RE.match(p) and not CAPTION_RE.match(p)
-             and not p.rstrip().endswith(",") and p.strip(" .") != title.strip(" .")]
-    if prose:
-        lead = prose[0]
-        if len(lead) < 220 and len(prose) > 1:
-            lead += "\n\n" + prose[1]
-        return _cut(lead, limit)
-    bullets = [p for p in paras if BULLET_START_RE.match(p) and len(p) >= 40 and not p.rstrip().endswith(",")]
-    return _cut("\n".join(bullets[:3]), limit) if bullets else ""
+
+    def ok(p: str, bullets: bool = False) -> bool:
+        is_bullet = bool(BULLET_START_RE.match(p))
+        return (len(p) >= 60 and is_bullet == bullets and not CAPTION_RE.match(p)
+                and not p.rstrip().endswith((",", ":")) and not _is_itinerary(p)
+                and p.strip(" .") != title.strip(" ."))
+
+    for bullets in (False, True):
+        sentences: list[str] = []
+        for p in (x for x in paras if ok(x, bullets)):
+            sentences += [x for x in split_sentences(p) if not PHOTO_SENTENCE_RE.search(x)]
+            if len(" ".join(sentences)) >= 200:
+                break
+        sentences = [x for x in sentences if not x.rstrip().endswith((",", ":"))]
+        if sentences:
+            return _cut(" ".join(sentences), limit)
+    return ""
 
 
 SECTION_HEAD_RE = re.compile(rf"^\s*(?:\*\*)?\s*Lini[ae]\s+{TOKEN}", re.IGNORECASE)
