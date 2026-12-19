@@ -36,6 +36,13 @@ TRIGGER_RE = re.compile(
     re.IGNORECASE,
 )
 
+# "ul. Żmudzką": the period after these does not end a sentence.
+ABBREVIATIONS = {"ul", "al", "pl", "os", "im", "ok", "godz", "nr", "r", "tzw", "św", "ks", "gen", "dr", "prof",
+                 "np", "tj", "wg", "pn", "wt", "śr", "czw", "pt", "sob", "ndz", "ob", "zw"}
+# Street names are mostly adjectives (Żmudzka, Grabiszyńską, Kiełczowskiej); a lone one at the start of a
+# sentence is still a name, so it is protected too.
+STREET_ADJ_RE = re.compile(r"^[\w'’-]*(?:sk|ck|dzk|zk)(?:a|ą|ie|iej|i|iego|ich|im)$", re.IGNORECASE)
+
 HEADINGS = {
     "en": {"stała trasa": "fixed route", "zmiana trasy": "route change", "line": "Line {n}", "dir": "Direction:",
            "stop": "Stop name", "pole": "Pole no."},
@@ -61,21 +68,32 @@ def names_only(s: str) -> bool:
     return len(lower) <= max(1, len(words) // 6)
 
 
-def protect(text: str) -> str:
-    """Escape the text for DeepL's XML mode and wrap names in <x>..</x> so they stay as they are."""
+def _is_sentence_start(before: str) -> bool:
+    before = before.rstrip()
+    if before == "" or before.endswith(("•", "-", "–")):
+        return True
+    if before[-1] in "!?…":
+        return True
+    if before[-1] == ".":
+        m = re.search(r"([\w]+)\.$", before)
+        return not (m and m.group(1).lower() in ABBREVIATIONS)
+    return False
+
+
+def protect_names(text: str) -> tuple[str, list[str]]:
+    """Escape the text for DeepL's XML mode and wrap names in <x>..</x> so they stay as they are.
+    Also returns the protected names (used to clean up afterwards)."""
     out: list[str] = []
+    names: list[str] = []
     pos = 0
     for m in RUN_RE.finditer(text):
-        before = text[:m.start()].rstrip()
-        sentence_start = before == "" or before[-1] in ".!?…" or before.endswith(("•", "-", "–"))
         run = m.group()
-        if sentence_start:
+        if _is_sentence_start(text[:m.start()]):
             first, _, rest = run.partition(" ")
             if TRIGGER_RE.match(first) and rest:
                 # "Przystanek Bujwida": translate the noun, keep the name.
-                start = m.start() + len(first) + 1
-                span = (start, m.end())
-            elif len(run.split()) >= 2:
+                span = (m.start() + len(first) + 1, m.end())
+            elif len(run.split()) >= 2 or STREET_ADJ_RE.match(run):
                 span = (m.start(), m.end())
             else:
                 continue  # a lone capitalised first word is normally just the start of a sentence
@@ -83,9 +101,24 @@ def protect(text: str) -> str:
             span = (m.start(), m.end())
         out.append(html.escape(text[pos:span[0]], quote=False))
         out.append("<x>" + html.escape(text[span[0]:span[1]], quote=False) + "</x>")
+        names.append(text[span[0]:span[1]])
         pos = span[1]
     out.append(html.escape(text[pos:], quote=False))
-    return "".join(out)
+    return "".join(out), names
+
+
+def protect(text: str) -> str:
+    return protect_names(text)[0]
+
+
+def _strip_gloss(translated: str, names: list[str]) -> str:
+    """DeepL sometimes writes a Korean reading before a kept name: '알레야 할레라(Alei Hallera)'.
+    Drop that reading so only the Polish name stays."""
+    for n in names:
+        k = max(1, len(n.split()))
+        pat = rf"(?:[가-힣]+\s?){{1,{k}}}\(\s*{re.escape(n)}\s*\)"
+        translated = re.sub(pat, lambda _m, n=n: n, translated)
+    return translated
 
 
 def _unprotect(s: str) -> str:
@@ -101,11 +134,13 @@ def _deepl(lines: list[str], lang: str) -> list[str] | None:
             chunk = lines[i:i + 40]
             data = [("source_lang", "PL"), ("target_lang", DEEPL_TARGET.get(lang, "EN-GB")),
                     ("tag_handling", "xml"), ("ignore_tags", "x"), ("split_sentences", "nonewlines")]
-            data += [("text", protect(c)) for c in chunk]
+            protected = [protect_names(c) for c in chunk]
+            data += [("text", p[0]) for p in protected]
             r = requests.post(f"https://{host}/v2/translate", headers={"Authorization": f"DeepL-Auth-Key {key}"},
                               data=data, timeout=30)
             r.raise_for_status()
-            out += [_unprotect(t["text"]) for t in r.json()["translations"]]
+            out += [_strip_gloss(_unprotect(t["text"]), p[1])
+                    for t, p in zip(r.json()["translations"], protected)]
     except Exception as exc:
         print(f"  ! translation failed ({lang}): {exc}")
         return None
