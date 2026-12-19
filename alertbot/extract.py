@@ -117,12 +117,38 @@ def split_paragraphs(body: str) -> list[str]:
     return out
 
 
+BULLET_START_RE = re.compile(r"^\s*[-•*–]\s")
+CAPTION_RE = re.compile(r"^\s*(?:Fot\.|(?:Foto|Zdjęcie|Źródło)\b)", re.IGNORECASE)
+
+
+def _cut(text: str, limit: int) -> str:
+    """Shorten at the end of a sentence if possible, never in the middle of one."""
+    if len(text) <= limit:
+        return text
+    head = text[:limit]
+    end = max(head.rfind(". "), head.rfind("! "), head.rfind("? "))
+    if end > limit // 3:
+        return head[:end + 1]
+    return head.rsplit(" ", 1)[0] + " …"
+
+
 def lead_paragraph(body: str, title: str = "", limit: int = 600) -> str:
-    """First real paragraph of the notice (not the headline, not the publication line)."""
-    for p in split_paragraphs(body):
-        if len(p) > 60 and p.strip(" .") != title.strip(" ."):
-            return p[:limit]
-    return ""
+    """The opening of the notice: full sentences, not a headline, bullet fragment or photo caption.
+
+    Pages often start with a bullet list of teasers ("- od kiedy ...,"); those are skipped, because
+    on their own they read as broken half-sentences. They are used only if nothing else exists.
+    """
+    paras = split_paragraphs(body)
+    prose = [p for p in paras
+             if len(p) >= 60 and not BULLET_START_RE.match(p) and not CAPTION_RE.match(p)
+             and not p.rstrip().endswith(",") and p.strip(" .") != title.strip(" .")]
+    if prose:
+        lead = prose[0]
+        if len(lead) < 220 and len(prose) > 1:
+            lead += "\n\n" + prose[1]
+        return _cut(lead, limit)
+    bullets = [p for p in paras if BULLET_START_RE.match(p) and len(p) >= 40 and not p.rstrip().endswith(",")]
+    return _cut("\n".join(bullets[:3]), limit) if bullets else ""
 
 
 SECTION_HEAD_RE = re.compile(rf"^\s*(?:\*\*)?\s*Lini[ae]\s+{TOKEN}", re.IGNORECASE)
